@@ -50,14 +50,40 @@ function Resolve-GamePath([string]$GamePath = "") {
     return $null
 }
 
+# winhttp.dll 이 MelonLoader의 것인지 확인한다.
+# (MelonLoader 0.7.4까지는 version.dll, 0.7.5부터는 BepInEx와 같은 이름인 winhttp.dll 을 쓴다)
+function Test-MelonProxy([string]$dll) {
+    if (-not (Test-Path $dll)) { return $false }
+    $v = (Get-Item $dll).VersionInfo
+    return (($v.ProductName + " " + $v.FileDescription) -match "MelonLoader")
+}
+
 # 어떤 모드 로더가 깔려 있는지 확인한다.
-#   MelonLoader: version.dll + MelonLoader 폴더 (넥서스 모드 대부분이 사용)
-#   BepInEx    : winhttp.dll + BepInEx\core (이 패치의 기본 방식)
+#   MelonLoader: version.dll 또는 winhttp.dll(MelonLoader 것) + MelonLoader 폴더 (넥서스 모드 대부분이 사용)
+#   BepInEx    : winhttp.dll(BepInEx 것) + BepInEx\core (이 패치의 기본 방식)
 function Get-LoaderState([string]$gamePath) {
+    $win = Join-Path $gamePath "winhttp.dll"
+    $ver = Join-Path $gamePath "version.dll"
+    $winIsMelon = Test-MelonProxy $win
+    $bepCore = Join-Path $gamePath "BepInEx\core\BepInEx.Core.dll"
+    # 빌드 번호: "6.0.0-be.794+54792c7" 에서 794
+    $build = 0
+    if (Test-Path $bepCore) {
+        $pv = (Get-Item $bepCore).VersionInfo.ProductVersion
+        if ($pv -match "-be\.(\d+)") { $build = [int]$Matches[1] }
+    }
+    $melonDll = Join-Path $gamePath "MelonLoader\net6\MelonLoader.dll"
+    $melonVer = $null
+    if (Test-Path $melonDll) {
+        $mv = (Get-Item $melonDll).VersionInfo.FileVersion
+        if ($mv -match "^\d+(\.\d+)+") { $melonVer = [version]$Matches[0] }
+    }
     return [pscustomobject]@{
-        Melon     = (Test-Path (Join-Path $gamePath "version.dll")) -and (Test-Path (Join-Path $gamePath "MelonLoader"))
-        BepActive = (Test-Path (Join-Path $gamePath "winhttp.dll")) -and (Test-Path (Join-Path $gamePath "BepInEx\core"))
-        BepFiles  = (Test-Path (Join-Path $gamePath "BepInEx\core\BepInEx.Core.dll"))
+        Melon        = ($winIsMelon -or (Test-Path $ver)) -and (Test-Path (Join-Path $gamePath "MelonLoader"))
+        MelonVersion = $melonVer
+        BepActive    = (Test-Path $win) -and (-not $winIsMelon) -and (Test-Path (Join-Path $gamePath "BepInEx\core"))
+        BepFiles     = (Test-Path $bepCore)
+        BepBuild     = $build
     }
 }
 

@@ -1,6 +1,6 @@
 ﻿# Schedule I 한글패치 통합 설치기
 # 모드 로더(BepInEx 또는 MelonLoader)와 번역기가 없으면 공식 저장소에서 자동 설치합니다.
-param([string]$Loader = "")
+param([string]$Loader = "", [string]$GamePath = "")
 $ErrorActionPreference = "Stop"
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 try { Get-ChildItem $here -Recurse -File | Unblock-File -ErrorAction SilentlyContinue } catch {}
@@ -8,14 +8,17 @@ try { Get-ChildItem $here -Recurse -File | Unblock-File -ErrorAction SilentlyCon
 . (Join-Path $here "common.ps1")
 
 $XuatVersion = "5.6.1"
-$MelonVersion = "0.7.3"
+$MelonVersion = "0.7.5"
+# 게임 0.4.8부터 BepInEx be.733은 엉뚱한 함수를 후킹해 게임이 켜지다 튕긴다 (Il2CppInterop의 RunFinalizer 서명 오인식)
+$BepBuild = 794
+$BepUrl = "https://builds.bepinex.dev/projects/bepinex_be/794/BepInEx-Unity.IL2CPP-win-x64-6.0.0-be.794%2B54792c7.zip"
 
 Write-Host "==============================================" -ForegroundColor Cyan
 Write-Host "   Schedule I 한글패치 설치기" -ForegroundColor Cyan
 Write-Host "==============================================" -ForegroundColor Cyan
 
 # ---------- 1) 게임 경로 ----------
-$gamePath = Resolve-GamePath
+$gamePath = Resolve-GamePath $GamePath
 if (-not $gamePath) { pause; exit 1 }
 Write-Host ("게임 경로: " + $gamePath) -ForegroundColor Green
 
@@ -90,19 +93,26 @@ Write-Host ("설치 방식: " + $(if ($mode -eq "Melon") { "MelonLoader" } else 
 if ($mode -eq "BepInEx") {
     # ---------- 3-B) BepInEx ----------
     $off = Join-Path $gamePath "winhttp.dll.disabled_by_korean_patch"
-    if ($state.BepActive) {
-        Write-Host "[1/4] BepInEx 이미 설치됨 - 건너뜀" -ForegroundColor DarkGray
-    } elseif ($state.BepFiles -and (Test-Path $off)) {
-        Rename-Item $off "winhttp.dll"
+    if ($state.BepActive -and $state.BepBuild -ge $BepBuild) {
+        Write-Host ("[1/4] BepInEx be." + $state.BepBuild + " 이미 설치됨 - 건너뜀") -ForegroundColor DarkGray
+    } elseif ($state.BepFiles -and $state.BepBuild -ge $BepBuild -and (Test-Path $off)) {
+        Move-Item $off (Join-Path $gamePath "winhttp.dll") -Force
         Write-Host "[1/4] 꺼져 있던 BepInEx를 다시 켰습니다" -ForegroundColor Green
     } else {
-        Write-Host "[1/4] BepInEx 다운로드 중... (공식 빌드 서버)" -ForegroundColor Cyan
-        $dir = Get-Zip "https://builds.bepinex.dev/projects/bepinex_be/733/BepInEx-Unity.IL2CPP-win-x64-6.0.0-be.733%2B995f049.zip" "bepinex"
+        if ($state.BepFiles) { Write-Host ("[1/4] BepInEx를 be." + $BepBuild + "로 업데이트합니다 (구버전은 게임 0.4.8에서 튕깁니다)") -ForegroundColor Cyan }
+        else { Write-Host "[1/4] BepInEx 다운로드 중... (공식 빌드 서버)" -ForegroundColor Cyan }
+        $dir = Get-Zip $BepUrl "bepinex"
+        # 다운로드가 끝난 뒤에 구버전 파일을 지운다. XUnity.Common.dll 은 번역기 것이라 남겨야 한다
+        $core = Join-Path $gamePath "BepInEx\core"
+        if (Test-Path $core) { Get-ChildItem $core -File | Where-Object { $_.Name -notlike "XUnity.*" } | Remove-Item -Force }
+        $rt = Join-Path $gamePath "dotnet"
+        if ($state.BepFiles -and (Test-Path (Join-Path $rt "coreclr.dll"))) { Remove-Item $rt -Recurse -Force }
+        if (Test-Path $off) { Remove-Item $off -Force }
         Copy-Item (Join-Path $dir "*") $gamePath -Recurse -Force
-        Write-Host "  BepInEx 설치 완료" -ForegroundColor Green
+        Write-Host "  BepInEx 설치 완료 (첫 실행은 게임 코드를 변환하느라 1분 정도 더 걸립니다)" -ForegroundColor Green
     }
 
-    if (-not (Test-XuatVersion (Join-Path $gamePath "BepInEx\plugins\XUnity.AutoTranslator\XUnity.AutoTranslator.Plugin.Core.dll"))) {
+    if (-not (Test-XuatVersion (Join-Path $gamePath "BepInEx\plugins\XUnity.AutoTranslator\XUnity.AutoTranslator.Plugin.Core.dll")) -or -not (Test-Path (Join-Path $gamePath "BepInEx\core\XUnity.Common.dll"))) {
         Write-Host "[2/4] XUnity.AutoTranslator $XuatVersion 다운로드 중... (GitHub 공식)" -ForegroundColor Cyan
         $dir = Get-Zip "https://github.com/bbepis/XUnity.AutoTranslator/releases/download/v$XuatVersion/XUnity.AutoTranslator-BepInEx-IL2CPP-$XuatVersion.zip" "xuat_bep"
         Copy-Item (Join-Path $dir "BepInEx\*") (Join-Path $gamePath "BepInEx\") -Recurse -Force
@@ -122,15 +132,6 @@ if ($mode -eq "BepInEx") {
 }
 else {
     # ---------- 3-M) MelonLoader ----------
-    if (-not $state.Melon) {
-        Write-Host "[1/4] MelonLoader $MelonVersion 다운로드 중... (GitHub 공식)" -ForegroundColor Cyan
-        $dir = Get-Zip "https://github.com/LavaGang/MelonLoader/releases/download/v$MelonVersion/MelonLoader.x64.zip" "melonloader"
-        Copy-Item (Join-Path $dir "*") $gamePath -Recurse -Force
-        Write-Host "  MelonLoader 설치 완료" -ForegroundColor Green
-    } else {
-        Write-Host "[1/4] MelonLoader 이미 설치됨 - 건너뜀" -ForegroundColor DarkGray
-    }
-
     # BepInEx와 MelonLoader가 동시에 켜져 있으면 서로 충돌하므로 BepInEx를 끈다 (파일은 그대로 둠)
     if ($state.BepActive) {
         $ours = @("XUnity.AutoTranslator", "XUnity.ResourceRedirector", "KoreanTextFixer.dll")
@@ -145,6 +146,18 @@ else {
         }
         Rename-Item (Join-Path $gamePath "winhttp.dll") "winhttp.dll.disabled_by_korean_patch" -Force
         Write-Host "  MelonLoader와 충돌하는 BepInEx를 껐습니다 (MelonLoader를 지우고 설치.bat을 다시 실행하면 BepInEx로 돌아갑니다)" -ForegroundColor Green
+    }
+
+    if (-not $state.Melon) {
+        Write-Host "[1/4] MelonLoader $MelonVersion 다운로드 중... (GitHub 공식)" -ForegroundColor Cyan
+        $dir = Get-Zip "https://github.com/LavaGang/MelonLoader/releases/download/v$MelonVersion/MelonLoader.x64.zip" "melonloader"
+        Copy-Item (Join-Path $dir "*") $gamePath -Recurse -Force
+        Write-Host "  MelonLoader 설치 완료" -ForegroundColor Green
+    } else {
+        Write-Host ("[1/4] MelonLoader " + $state.MelonVersion + " 이미 설치됨 - 건너뜀") -ForegroundColor DarkGray
+        if ($state.MelonVersion -and $state.MelonVersion -lt [version]$MelonVersion) {
+            Write-Host "  게임 0.4.8에서 튕긴다면 MelonLoader를 $MelonVersion 이상으로 업데이트해 주세요 (한글패치는 $MelonVersion 에서 확인했습니다)" -ForegroundColor Yellow
+        }
     }
 
     if (-not (Test-XuatVersion (Join-Path $gamePath "UserLibs\XUnity.AutoTranslator.Plugin.Core.dll"))) {
