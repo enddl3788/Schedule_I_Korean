@@ -16,7 +16,9 @@ if (Get-Process -Name "Schedule I" -ErrorAction SilentlyContinue) {
     exit 1
 }
 
-$ttf = [System.IO.File]::ReadAllBytes((Join-Path $here "payload\BMEULJIROTTF.ttf"))
+$ttf = [System.IO.File]::ReadAllBytes((Join-Path $here "payload\S1KR_Hangul.ttf"))
+# 예전 패치가 넣었던 폰트(원본 을지로체)의 크기. 글자 번호가 게임과 겹쳐 E가 C로, 7이 5로 보였으므로 새 폰트로 바꾼다
+$oldPatchLen = 2133416
 # 숫자판(fs-sevegment)과 시스템 폰트, 그리고 게임 0.4.8부터 들어간 일본어/중국어 전용 폰트는 건드리지 않는다
 $exclude = @("fs-sevegment", "LegacyRuntime", "NotoSansJP", "NotoSansSC", "ResourceHanRounded")
 Write-Host ("폰트: 을지로체 (" + [math]::Round($ttf.Length/1KB,0) + " KB)")
@@ -64,6 +66,7 @@ function Test-PatchedFile([string]$path) {
 # 파일 하나의 폰트를 교체한다. 결과: Patched / Skipped / Failed 개수
 function Update-FontFile([string]$game) {
     $res = [pscustomobject]@{ Patched = 0; Skipped = 0; Failed = 0 }
+    $fresh = $true   # 손대지 않은 게임 원본 파일인지
     $am = New-Object AssetsTools.NET.Extra.AssetsManager
     $am.LoadClassPackage($tpk) | Out-Null
     $inst = $am.LoadAssetsFile($game, $false)
@@ -76,7 +79,8 @@ function Update-FontFile([string]$game) {
             $name = Get-RawFontName $fs $start
             if (Test-Excluded $name) { Write-Host ("  [제외] " + $name) -ForegroundColor DarkGray; continue }
             $oldLen = $am.GetBaseField($inst, $info)["m_FontData"]["Array"].Children.Count
-            if ($oldLen -eq $ttf.Length) { Write-Host ("  [이미 적용됨] " + $name); $res.Skipped++; continue }
+            if ($oldLen -eq $ttf.Length) { Write-Host ("  [이미 적용됨] " + $name); $res.Skipped++; $fresh = $false; continue }
+            if ($oldLen -eq $oldPatchLen) { $fresh = $false }
             if ($oldLen -le 0) { Write-Host ("  [데이터 없음] " + $name) -ForegroundColor DarkGray; continue }
             $size = [int]$info.ByteSize
             $raw = New-Object byte[] $size
@@ -117,7 +121,8 @@ function Update-FontFile([string]$game) {
             if (-not (Test-Path $bakDir)) { $bakDir = Join-Path $gameRoot "KoreanPatch_backup" }
             New-Item -ItemType Directory -Force $bakDir | Out-Null
             $bak = Join-Path $bakDir ((Split-Path $game -Leaf) + ".original")
-            if ($res.Skipped -eq 0 -or -not (Test-Path $bak)) { Copy-Item $game $bak -Force; Write-Host "  원본 백업 완료" -ForegroundColor DarkGray }
+            # 이미 패치된 파일은 원본이 아니므로 백업하지 않는다
+            if ($fresh) { Copy-Item $game $bak -Force; Write-Host "  원본 백업 완료" -ForegroundColor DarkGray }
             Move-Item $tmp $game -Force
         } else {
             [System.IO.File]::Delete($tmp)
