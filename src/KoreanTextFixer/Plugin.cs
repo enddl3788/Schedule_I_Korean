@@ -18,7 +18,9 @@ namespace KoreanTextFixer
             ModLog.Error = s => base.Log.LogError(s);
             try
             {
-                Translator.LoadDictionaries(Path.Combine(Paths.GameRootPath, "BepInEx", "Translation", "ko", "Text"));
+                string lang = Path.Combine(Paths.GameRootPath, "BepInEx", "Translation", "ko");
+                Translator.LoadDictionaries(Path.Combine(lang, "Text"));
+                FixerBehaviour.Fonts = new FontLoader(lang);
                 ClassInjector.RegisterTypeInIl2Cpp<FixerBehaviour>();
                 AddComponent<FixerBehaviour>();
                 ModLog.Info("KoreanTextFixer " + Translator.Version + " loaded. entries=" + Translator.Dict.Count);
@@ -34,10 +36,12 @@ namespace KoreanTextFixer
     {
         public FixerBehaviour(IntPtr ptr) : base(ptr) { }
 
+        internal static FontLoader Fonts;
         private readonly TextScanner _scanner = new TextScanner();
 
         public void Update()
         {
+            Fonts?.Tick();
             _scanner.Tick();
         }
     }

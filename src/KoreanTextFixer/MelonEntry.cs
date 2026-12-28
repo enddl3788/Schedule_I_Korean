@@ -20,6 +20,7 @@ namespace KoreanTextFixer
     public class MelonEntry : MelonMod
     {
         private TextScanner _scanner;
+        private FontLoader _fonts;
 
         public override void OnInitializeMelon()
         {
@@ -29,7 +30,9 @@ namespace KoreanTextFixer
             try
             {
                 XuatTmpBridge.Apply();
-                Translator.LoadDictionaries(Path.Combine(MelonEnvironment.GameRootDirectory, "AutoTranslator", "Translation", "ko", "Text"));
+                string lang = Path.Combine(MelonEnvironment.GameRootDirectory, "AutoTranslator", "Translation", "ko");
+                Translator.LoadDictionaries(Path.Combine(lang, "Text"));
+                _fonts = new FontLoader(lang);
                 _scanner = new TextScanner();
                 ModLog.Info("KoreanTextFixer " + Translator.Version + " loaded. entries=" + Translator.Dict.Count);
             }
@@ -41,6 +44,7 @@ namespace KoreanTextFixer
 
         public override void OnUpdate()
         {
+            _fonts?.Tick();
             _scanner?.Tick();
         }
     }

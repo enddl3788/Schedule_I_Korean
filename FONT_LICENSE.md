@@ -17,5 +17,5 @@
 파생 폰트에도 같은 SIL Open Font License 1.1이 적용되며, 폰트만 따로 판매할 수 없습니다.
 이 파생 폰트는 ㈜우아한형제들이 만들거나 보증한 것이 아닙니다.
 
-폰트 사용을 원치 않으면 `폰트적용.bat`을 실행하지 않으면 됩니다
-(번역 패치는 폰트와 무관하게 작동합니다).
+폰트 사용을 원치 않으면 설치 후 게임 폴더의 `BepInEx\Translation\ko\S1KR_Hangul.ttf`
+(MelonLoader는 `AutoTranslator\Translation\ko\S1KR_Hangul.ttf`)를 지우면 됩니다. 다만 한글이 네모(ㅁ)로 보일 수 있습니다.
